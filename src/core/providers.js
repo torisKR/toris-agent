@@ -28,13 +28,15 @@ export const ADAPTERS = Object.freeze({
   claude: Object.freeze({
     name: 'claude',
     bin: process.env.TORIS_CLAUDE_BIN || 'claude',
-    args: (prompt) => ['-p', prompt, '--output-format', 'json'],
+    promptOnStdin: true,
+    args: () => ['-p', '--output-format', 'json'],
     parse: parseClaude,
   }),
   codex: Object.freeze({
     name: 'codex',
     bin: process.env.TORIS_CODEX_BIN || 'codex',
-    args: (prompt) => ['exec', prompt],
+    promptOnStdin: true,
+    args: () => ['exec', '-'],
     parse: (stdout) => ({ text: stdout.trim(), costUsd: 0 }),
   }),
 });
