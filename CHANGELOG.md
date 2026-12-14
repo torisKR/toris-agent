@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
 ### Added
 
 - **`toris review`** reviews uncommitted changes, or a branch with `--base <ref>`, with Codex CLI or Claude Code in any Git repository. It needs no `toris init`, prints a verdict and findings, supports `--json`, and exits 3 on a fail verdict. Codex reviews with `--sandbox read-only`; Claude Code gets only Read, Grep and Glob, no MCP servers, and no project settings from the reviewed repository. Untracked files over 100 KB are named but not sent.
@@ -23,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The security policy lists 0.5.x as the supported release line.
+- The security policy lists 0.6.x as the supported release line.
 
 ## [0.5.1] - 2026-09-30
 
@@ -111,7 +113,8 @@ Initial public release — the CLI foundation.
   `4` approval denied, `5` daemon unavailable — plus `--json` output on every command.
 - **Zero runtime dependencies**; requires Node.js >= 22.6.0.
 
-[Unreleased]: https://github.com/torisKR/toris-agent/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/torisKR/toris-agent/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/torisKR/toris-agent/releases/tag/v0.6.0
 [0.5.1]: https://github.com/torisKR/toris-agent/releases/tag/v0.5.1
 [0.5.0]: https://github.com/torisKR/toris-agent/releases/tag/v0.5.0
 [0.4.0]: https://github.com/torisKR/toris-agent/releases/tag/v0.4.0

@@ -20,10 +20,10 @@ node scripts/build-release.js --out /tmp/toris-agent-release
 ```
 
 The last command prints JSON containing the archive, checksum file, formula,
-version, and exact release URL. With version `0.5.1`, the output contains:
+version, and exact release URL. With version `0.6.0`, the output contains:
 
 ```text
-/tmp/toris-agent-release/toris-agent-0.5.1.tgz
+/tmp/toris-agent-release/toris-agent-0.6.0.tgz
 /tmp/toris-agent-release/SHA256SUMS
 /tmp/toris-agent-release/Formula/toris-agent.rb
 ```
@@ -70,10 +70,10 @@ conventional repository.
 
 Commit the source changes and create the matching version tag. The release
 workflow publishes the archive and `SHA256SUMS` to a public release of
-`torisKR/toris-agent`. For `0.5.1`, the formula points to:
+`torisKR/toris-agent`. For `0.6.0`, the formula points to:
 
 ```text
-https://github.com/torisKR/toris-agent/releases/download/v0.5.1/toris-agent-0.5.1.tgz
+https://github.com/torisKR/toris-agent/releases/download/v0.6.0/toris-agent-0.6.0.tgz
 ```
 
 Verify the uploaded archive's SHA256 against the local `SHA256SUMS`. Preserve
