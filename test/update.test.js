@@ -180,7 +180,7 @@ test('planUpdate refuses to auto-run over a project dependency', () => {
   assert.ok(!plan.command.includes('-g'));
 });
 
-test('an unknown install still tells the user what to type', () => {
+test('an unknown install points to the latest release without suggesting a global install', () => {
   const plan = planUpdate({
     current: '0.1.0',
     latest: '0.2.0',
@@ -188,5 +188,6 @@ test('an unknown install still tells the user what to type', () => {
   });
 
   assert.equal(plan.action, 'manual');
-  assert.deepEqual(plan.command, ['npm', 'install', '-g', `${PACKAGE_NAME}@latest`]);
+  assert.equal(plan.command, null);
+  assert.ok(plan.reason.includes('https://github.com/torisKR/toris-agent/releases/latest'));
 });
