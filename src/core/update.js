@@ -150,12 +150,11 @@ export function planUpdate({ current, latest, install }) {
     return manual('installed as a project dependency, not globally', install.command);
   }
   if (install.kind === 'unknown' || !install.command) {
-    return manual('could not tell how this copy was installed', [
-      'npm',
-      'install',
-      '-g',
-      `${PACKAGE_NAME}@latest`,
-    ]);
+    return manual(
+      'Could not identify the installation method. For a portable copy, download and extract ' +
+        'the latest archive from https://github.com/torisKR/toris-agent/releases/latest',
+      null,
+    );
   }
   return { action: 'run', current, latest, command: install.command };
 }
