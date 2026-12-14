@@ -79,6 +79,18 @@ A fresh **`toris init --solo`** sets:
 
 Initialization checks CLI presence without logging in or calling a model. Existing saved configuration, model profiles, routing, and project checks are preserved; repeat initialization fills missing preferences without duplicating the project. Plain `toris init` retains the general configuration defaults, including L3 and three agents. Check `/status` for the policy actually active in your session.
 
+## Review a diff with Codex or Claude
+
+`toris review` works in any Git repository, with no `toris init` and no project registration. It sends your changes to Codex CLI or Claude Code, asks for a read-only review, and prints a verdict with findings.
+
+```bash
+toris review                          # uncommitted changes, including new files
+toris review --base origin/main       # everything this branch adds
+toris review --provider codex --json  # choose the reviewer; machine-readable output
+```
+
+The reviewer receives the diff (clipped at 80,000 characters) and runs in the repository root so it can read the surrounding code. Codex runs with `--sandbox read-only`, so its shell commands cannot write. Claude Code gets only its Read, Grep and Glob tools, no MCP servers, and no project settings or hooks from the reviewed repository. Your own CLI configuration still loads, for example Codex's MCP servers. The prompt goes over stdin. Untracked files that Git does not ignore are included, so keep secrets in `.gitignore`; untracked files over 100 KB are named but not sent. Exit codes: `0` the reviewer said pass, `3` it found something that should not merge, `1` the reply named no verdict or could not be read, the reviewer CLI failed or was not found, or the directory is not a Git repository, `2` a usage error such as an unknown `--base`. Claude Code needs a release that supports `--tools` and `--setting-sources`.
+
 ## Everyday work in the TUI
 
 Start with `toris --offline` to explore local operations without provider, authentication, or model calls. Configured checks still execute your project's commands. Offline prose and `/run` are refused; `/plan` always uses a deterministic fallback and executes no coding tasks.

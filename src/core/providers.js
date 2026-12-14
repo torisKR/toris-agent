@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { ProviderError } from './errors.js';
 
 /**
  * Adapter over a coding-agent CLI. Both supported providers accept a prompt
  * and stream a result, so one shape covers them.
- * @typedef {{name:string,bin:string,args:(prompt:string)=>string[],parse:(stdout:string)=>{text:string,costUsd:number}}} Adapter
+ * Set promptOnStdin to send the prompt on stdin instead of as an argument.
+ * @typedef {{name:string,bin:string,args:(prompt:string)=>string[],parse:(stdout:string)=>{text:string,costUsd:number},promptOnStdin?:boolean}} Adapter
  */
 
 const parseClaude = (stdout) => {
@@ -44,6 +46,15 @@ export function oppositeProvider(name) {
 
 /** Resolve a binary on PATH without executing it. */
 export function detectBinary(bin, { env = process.env, platform = process.platform } = {}) {
+  // An absolute configured path ("/opt/homebrew/bin/codex") names the file itself.
+  if (isAbsolute(bin)) {
+    try {
+      accessSync(bin, constants.X_OK);
+      return bin;
+    } catch {
+      return null;
+    }
+  }
   const pathValue = env.PATH || '';
   if (!pathValue) return null;
   const isWin = platform === 'win32';
@@ -74,7 +85,7 @@ export function invokeProvider(adapter, prompt, { cwd, timeoutMs = 900000, signa
       child = spawn(adapter.bin, adapter.args(prompt), {
         cwd,
         signal,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: [adapter.promptOnStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
       });
     } catch (err) {
       reject(new ProviderError(`Cannot start "${adapter.bin}": ${err.message}`, adapter.name));
@@ -90,6 +101,12 @@ export function invokeProvider(adapter, prompt, { cwd, timeoutMs = 900000, signa
       child.kill('SIGKILL');
       reject(new ProviderError(`${adapter.name} timed out after ${timeoutMs}ms`, adapter.name));
     }, timeoutMs);
+
+    // A long prompt can exceed the per-argument limit (128 KiB on Linux); stdin has none.
+    if (adapter.promptOnStdin) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(prompt);
+    }
 
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
@@ -110,7 +127,8 @@ export function invokeProvider(adapter, prompt, { cwd, timeoutMs = 900000, signa
       clearTimeout(timer);
       if (code !== 0) {
         reject(new ProviderError(
-          `${adapter.name} exited with code ${code}: ${stderr.trim().slice(0, 500) || '(no stderr)'}`,
+          // The reason a CLI failed is usually its last line; startup noise comes first.
+          `${adapter.name} exited with code ${code}: ${stderr.trim().slice(-500) || '(no stderr)'}`,
           adapter.name,
         ));
         return;

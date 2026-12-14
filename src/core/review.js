@@ -79,13 +79,16 @@ export function parseReview(text, { provider } = {}) {
       title: String(item.title).trim().slice(0, 200),
       detail: typeof item.detail === 'string' ? item.detail.trim().slice(0, 1000) : '',
     }));
-  const verdict = raw.verdict === 'fail' || findings.some((f) => f.severity === 'blocker') ? 'fail' : 'pass';
+  const said = typeof raw.verdict === 'string' ? raw.verdict.trim().toLowerCase() : null;
+  const verdict = said === 'fail' || findings.some((f) => f.severity === 'blocker') ? 'fail' : 'pass';
   return {
     provider: provider ?? null,
     passed: verdict === 'pass',
     skipped: false,
     unparsable: false,
     verdict,
+    // False when the reply named no verdict, or an unknown one, and "pass" was assumed.
+    verdictStated: said === 'pass' || said === 'fail',
     summary: typeof raw.summary === 'string' ? raw.summary.trim().slice(0, 2000) : '',
     findings,
   };

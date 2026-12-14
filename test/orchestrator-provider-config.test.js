@@ -2,7 +2,47 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { Orchestrator } from '../src/core/orchestrator.js';
-import { ADAPTERS } from '../src/core/providers.js';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ADAPTERS, detectBinary, invokeProvider } from '../src/core/providers.js';
+
+test('a failing provider reports the end of its stderr, where the reason is', async () => {
+  const noisy = {
+    name: 'fake',
+    bin: '/bin/sh',
+    args: () => ['-c', 'i=0; while [ $i -lt 100 ]; do echo "startup noise $i" >&2; i=$((i+1)); done; echo "ERROR: usage limit" >&2; exit 1'],
+    parse: (stdout) => ({ text: stdout, costUsd: 0 }),
+  };
+
+  await assert.rejects(() => invokeProvider(noisy, 'hi'), /exited with code 1: .*ERROR: usage limit/s);
+});
+
+test('an adapter with promptOnStdin receives the prompt on stdin, not as an argument', async () => {
+  const prompt = 'review this\n'.repeat(20_000);
+  const adapter = {
+    name: 'fake',
+    bin: '/bin/sh',
+    args: () => ['-c', 'wc -c'],
+    promptOnStdin: true,
+    parse: (stdout) => ({ text: stdout.trim(), costUsd: 0 }),
+  };
+
+  const result = await invokeProvider(adapter, prompt);
+
+  assert.equal(Number(result.text), Buffer.byteLength(prompt));
+});
+
+test('detectBinary accepts a path to the binary, not only a name on PATH', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'toris-detect-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const bin = join(dir, 'codex');
+  await writeFile(bin, '#!/bin/sh\n');
+  await chmod(bin, 0o755);
+
+  assert.equal(detectBinary(bin, { env: { PATH: '' } }), bin);
+  assert.equal(detectBinary(join(dir, 'missing-codex')), null);
+});
 
 test('run provider resolution uses the configured CLI binary and preserves its adapter', async () => {
   const engine = new Orchestrator({
