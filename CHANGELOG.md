@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`toris review`** reviews uncommitted changes, or a branch with `--base <ref>`, with Codex CLI or Claude Code in any Git repository. It needs no `toris init`, prints a verdict and findings, supports `--json`, and exits 3 on a fail verdict. Codex reviews with `--sandbox read-only`; Claude Code gets only Read, Grep and Glob, no MCP servers, and no project settings from the reviewed repository. Untracked files over 100 KB are named but not sent.
+
 ### Fixed
 
+- A provider binary given as an absolute path (`TORIS_CODEX_BIN=/opt/…/codex` or `providers.<name>.bin`) is detected. Only names on `PATH` were found before.
+- A failing provider CLI reports the end of its stderr, where the reason usually is, instead of the first 500 characters.
+- A reviewer verdict is read case-insensitively, so `"FAIL"` holds auto-apply like `"fail"`.
 - `toris update` recognizes Homebrew installations and prints `brew upgrade toris-agent` instead of comparing against the npm registry.
 
 ### Changed

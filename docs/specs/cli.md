@@ -62,6 +62,7 @@ toris android install <apk> [--serial <serial>]
 toris knowledge [status]                   # detailed subcommands below
 toris memory [status]                      # alias for toris knowledge
 toris bot                                 # Slack Socket Mode / Telegram listener
+toris review [--base <ref>] [--provider claude|codex] [--goal "<text>"]
 toris update [--check]
 toris version
 ```

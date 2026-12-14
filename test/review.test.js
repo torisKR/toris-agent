@@ -36,6 +36,14 @@ test('a fail verdict or blocker finding is not a pass', () => {
   assert.equal(ok.findings[0].severity, 'note');
 });
 
+test('a verdict is read case-insensitively and a missing one is flagged', () => {
+  assert.equal(parseReview('{"verdict":"FAIL","summary":"no","findings":[]}').verdict, 'fail');
+  assert.equal(parseReview('{"verdict":" Pass ","summary":"ok","findings":[]}').verdictStated, true);
+  const silent = parseReview('{"summary":"maybe","findings":[]}');
+  assert.equal(silent.verdict, 'pass');
+  assert.equal(silent.verdictStated, false);
+});
+
 test('unparsable reviewer prose does not fail the run', () => {
   const review = parseReview('looks good to me');
   assert.equal(review.passed, true);

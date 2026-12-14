@@ -20,6 +20,10 @@ COMMANDS
   project list              List registered projects
   project inspect <id>      Show one project
   project remove <id>       Unregister a project
+  review                    Review uncommitted changes with codex or claude (read-only)
+      --base <ref>          Review what this branch adds since <ref> instead
+      --provider <name>     claude | codex
+      --goal "<text>"       What the change is for, as context for the reviewer
   run "<goal>"              Plan and execute a goal
   runs                      List past runs
   inspect <runId>           Show a run in detail
@@ -74,6 +78,8 @@ EXIT CODES
 
 EXAMPLES
   toris init --solo          # project, checks, CLI profile and solo defaults
+  toris review               # review uncommitted changes before you commit
+  toris review --base origin/main --json
   toris --offline            # /status, /plan <goal>, /check, /receipt
   toris                     # TUI chat
   toris --agent implementer
