@@ -28,10 +28,11 @@ function runInstall(command) {
  * @param {{json:boolean}} ctx
  * @param {string[]} _args
  * @param {Record<string,any>} flags
+ * @param {{detectInstall?: typeof detectInstall, fetchLatestVersion?: typeof fetchLatestVersion}} [dependencies]
  */
-export async function cmdUpdate(ctx, _args, flags) {
+export async function cmdUpdate(ctx, _args, flags, dependencies = {}) {
   const current = require('../../../package.json').version;
-  const install = detectInstall();
+  const install = (dependencies.detectInstall ?? detectInstall)();
 
   // Homebrew follows GitHub Releases, not npm, so the registry version says nothing here.
   if (install.kind === 'homebrew') {
@@ -48,7 +49,7 @@ export async function cmdUpdate(ctx, _args, flags) {
 
   let latest;
   try {
-    latest = await fetchLatestVersion();
+    latest = await (dependencies.fetchLatestVersion ?? fetchLatestVersion)();
   } catch (err) {
     throw new TorisError(err.message, 'E_REGISTRY');
   }
