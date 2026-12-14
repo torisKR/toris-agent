@@ -1,9 +1,9 @@
 class TorisAgent < Formula
   desc "Terminal development harness for solo builders"
   homepage "https://github.com/torisKR/toris-agent"
-  url "https://github.com/torisKR/toris-agent/releases/download/v0.5.1/toris-agent-0.5.1.tgz"
-  version "0.5.1"
-  sha256 "b1f095868937f88b785fe394c78c029b36a1f91835a35405de20af2f26860a76"
+  url "https://github.com/torisKR/toris-agent/releases/download/v0.6.0/toris-agent-0.6.0.tgz"
+  version "0.6.0"
+  sha256 "4595399302de50fcefcae9f4fb5c0947c349f8c332c36748f27083e2873065e9"
   license "Apache-2.0"
 
   depends_on "node"
