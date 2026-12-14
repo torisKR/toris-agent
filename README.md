@@ -156,7 +156,7 @@ For live CLI chat changes, `/diff` inspects the live worktree. `/apply` or `/dis
 
 *Checks execute real commands and show their exit codes. A project with no checks remains unverified.*
 
-Toris detects Node scripts in order (`typecheck`, `lint`, `test`, `build`), `cargo test`, `go test ./...`, pytest when project configuration mentions it, and a declared `make test` target as a fallback. Checks run in order and stop at the first failure. Detection does not install your project's tools or dependencies.
+Toris detects Node scripts in order (`typecheck`, `lint`, `test`, `build`) and runs them with npm, pnpm, yarn or bun according to `packageManager` or the lockfile. It also detects `cargo test`, `go test ./...`, `flutter test` or `dart test` when a `test/` directory exists, `swift test` when a `Tests/` directory exists, `./gradlew test`, and pytest when project configuration mentions it (through `uv run` or `poetry run` when the project locks with them). A declared `make test` target is the fallback. Checks run in order and stop at the first failure. Detection does not install your project's tools or dependencies.
 
 Use explicit checks for a monorepo, a different package manager, or a custom validation workflow. Run `toris project list`, then edit the existing project's `checks` array in `~/.toris/projects.json`, preserving its other fields. For example:
 

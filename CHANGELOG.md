@@ -11,8 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`toris review`** reviews uncommitted changes, or a branch with `--base <ref>`, with Codex CLI or Claude Code in any Git repository. It needs no `toris init`, prints a verdict and findings, supports `--json`, and exits 3 on a fail verdict. Codex reviews with `--sandbox read-only`; Claude Code gets only Read, Grep and Glob, no MCP servers, and no project settings from the reviewed repository. Untracked files over 100 KB are named but not sent.
 
+- **Broader check detection.** Node scripts run with pnpm, yarn or bun when `packageManager` or the lockfile says so. New checks: `flutter test` / `dart test` (with a `test/` directory), `swift test` (with `Tests/`), `./gradlew test`, and pytest through `uv run` or `poetry run`.
+
 ### Fixed
 
+- `toris project add` detects checks across ecosystems, like `toris init --solo`. It read only package.json scripts before, so Rust, Go and Python projects were registered with no checks.
 - A provider binary given as an absolute path (`TORIS_CODEX_BIN=/opt/…/codex` or `providers.<name>.bin`) is detected. Only names on `PATH` were found before.
 - A failing provider CLI reports the end of its stderr, where the reason usually is, instead of the first 500 characters.
 - A reviewer verdict is read case-insensitively, so `"FAIL"` holds auto-apply like `"fail"`.

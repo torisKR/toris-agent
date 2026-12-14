@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { verify, inferChecks, detectChecks, failureExcerpt } from '../src/core/verifier.js';
 import { tmpdir } from 'node:os';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 /** Build a throwaway project directory from a {filename: contents} map. */
 async function fixtureProject(files) {
   const dir = await mkdtemp(join(tmpdir(), 'toris-verify-'));
   for (const [name, contents] of Object.entries(files)) {
+    await mkdir(dirname(join(dir, name)), { recursive: true });
     await writeFile(join(dir, name), contents, 'utf8');
   }
   return { dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
@@ -68,6 +69,72 @@ test('detectChecks reads npm scripts straight off disk', async () => {
   // Assert
   await cleanup();
   assert.deepEqual(checks, ['npm run lint', 'npm run test']);
+});
+
+test('detectChecks runs scripts with the package manager the lockfile names', async () => {
+  const scripts = JSON.stringify({ scripts: { test: 'vitest' } });
+  const cases = [
+    ['pnpm-lock.yaml', 'pnpm run test'],
+    ['yarn.lock', 'yarn run test'],
+    ['bun.lock', 'bun run test'],
+  ];
+  for (const [lockfile, expected] of cases) {
+    const { dir, cleanup } = await fixtureProject({ 'package.json': scripts, [lockfile]: '' });
+    const checks = await detectChecks(dir);
+    await cleanup();
+    assert.deepEqual(checks, [expected], lockfile);
+  }
+});
+
+test('the packageManager field beats a stray lockfile', async () => {
+  const { dir, cleanup } = await fixtureProject({
+    'package.json': JSON.stringify({ packageManager: 'pnpm@9.12.0', scripts: { lint: 'eslint .' } }),
+    'package-lock.json': '{}',
+    'yarn.lock': '',
+  });
+
+  const checks = await detectChecks(dir);
+
+  await cleanup();
+  assert.deepEqual(checks, ['pnpm run lint']);
+});
+
+test('pytest runs through uv or poetry when the project locks with them', async () => {
+  const pyproject = '[tool.pytest.ini_options]\naddopts = "-q"\n';
+  for (const [lockfile, expected] of [['uv.lock', 'uv run pytest'], ['poetry.lock', 'poetry run pytest']]) {
+    const { dir, cleanup } = await fixtureProject({ 'pyproject.toml': pyproject, [lockfile]: '' });
+    const checks = await detectChecks(dir);
+    await cleanup();
+    assert.deepEqual(checks, [expected], lockfile);
+  }
+});
+
+test('flutter and dart tests are proposed only when a test directory exists', async () => {
+  const flutter = await fixtureProject({
+    'pubspec.yaml': 'name: app\ndependencies:\n  flutter:\n    sdk: flutter\n',
+    'test/widget_test.dart': '',
+  });
+  const dart = await fixtureProject({ 'pubspec.yaml': 'name: tool\n', 'test/tool_test.dart': '' });
+  const untested = await fixtureProject({ 'pubspec.yaml': 'name: tool\n' });
+
+  const results = [await detectChecks(flutter.dir), await detectChecks(dart.dir), await detectChecks(untested.dir)];
+
+  await Promise.all([flutter.cleanup(), dart.cleanup(), untested.cleanup()]);
+  assert.deepEqual(results, [['flutter test'], ['dart test'], []]);
+});
+
+test('swift test needs a Tests directory and gradle uses the wrapper', async () => {
+  const swift = await fixtureProject({ 'Package.swift': '// swift-tools-version:5.9\n', 'Tests/AppTests/AppTests.swift': '' });
+  const bareSwift = await fixtureProject({ 'Package.swift': '// swift-tools-version:5.9\n' });
+  const gradle = await fixtureProject({ gradlew: '#!/bin/sh\n', 'settings.gradle.kts': '' });
+  const strayWrapper = await fixtureProject({ gradlew: '#!/bin/sh\n' });
+
+  const projects = [swift, bareSwift, gradle, strayWrapper];
+  const results = [];
+  for (const project of projects) results.push(await detectChecks(project.dir));
+
+  await Promise.all(projects.map((project) => project.cleanup()));
+  assert.deepEqual(results, [['swift test'], [], ['./gradlew test'], []]);
 });
 
 test('detectChecks finds a cargo project', async () => {

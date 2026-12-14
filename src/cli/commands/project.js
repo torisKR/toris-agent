@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import { newProjectId } from '../../core/ids.js';
 import { UsageError, EXIT } from '../../core/errors.js';
 import { isRepo, repoRoot, currentBranch } from '../../core/git.js';
-import { inferChecks } from '../../core/verifier.js';
+import { detectChecks } from '../../core/verifier.js';
 import { readManifest } from './setup.js';
 import { printJson, line, table, keyValues, c } from '../output.js';
 
@@ -45,7 +45,7 @@ export async function cmdProjectAdd(ctx, positionals) {
     path: root,
     isGitRepo: await isRepo(root),
     branch: await currentBranch(root),
-    checks: inferChecks(manifest),
+    checks: await detectChecks(root),
     addedAt: new Date().toISOString(),
   };
   await ctx.store.updateCollection(COLLECTION, (items) => [...items, project]);

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /** Run one shell check and capture evidence. Never throws — a failure is data. */
@@ -58,13 +58,39 @@ export async function verify(commands, { cwd, timeoutMs } = {}) {
 /** npm scripts worth running, cheapest signal first. */
 const NPM_SCRIPTS = Object.freeze(['typecheck', 'lint', 'test', 'build']);
 
-/** Infer sensible checks from a project's package.json manifest. */
-export function inferChecks(packageJson) {
+/**
+ * Infer sensible checks from a project's package.json manifest.
+ * @param {unknown} packageJson
+ * @param {{runner?: string}} [opts] the package manager that runs the scripts (default npm)
+ */
+export function inferChecks(packageJson, { runner = 'npm' } = {}) {
   if (!packageJson || typeof packageJson !== 'object') return [];
   const scripts = packageJson.scripts ?? {};
   return NPM_SCRIPTS.filter((name) => typeof scripts[name] === 'string').map(
-    (name) => `npm run ${name}`,
+    (name) => `${runner} run ${name}`,
   );
+}
+
+const NODE_RUNNERS = Object.freeze(['npm', 'pnpm', 'yarn', 'bun']);
+/** Lockfile -> the package manager that wrote it. */
+const NODE_LOCKFILES = Object.freeze([
+  ['pnpm-lock.yaml', 'pnpm'],
+  ['yarn.lock', 'yarn'],
+  ['bun.lock', 'bun'],
+  ['bun.lockb', 'bun'],
+]);
+
+const exists = (path) => stat(path).then(() => true, () => false);
+const isDirectory = (path) => stat(path).then((s) => s.isDirectory(), () => false);
+
+/** Corepack's `packageManager` field wins; otherwise the lockfile decides; npm is the default. */
+async function detectNodeRunner(projectPath, packageJson) {
+  const declared = String(packageJson?.packageManager ?? '').split('@')[0];
+  if (NODE_RUNNERS.includes(declared)) return declared;
+  for (const [lockfile, runner] of NODE_LOCKFILES) {
+    if (await exists(join(projectPath, lockfile))) return runner;
+  }
+  return 'npm';
 }
 
 async function readIfPresent(path) {
@@ -103,10 +129,46 @@ const MARKER_CHECKS = Object.freeze([
 const PYTEST_MARKERS = Object.freeze(['pytest.ini', 'tox.ini', 'setup.cfg', 'pyproject.toml']);
 const PYTEST_MENTION = /pytest/i;
 
+/** A lockfile means pytest lives in the project's environment, not on PATH. */
+const PYTHON_RUNNERS = Object.freeze([
+  ['uv.lock', 'uv run pytest'],
+  ['poetry.lock', 'poetry run pytest'],
+]);
+
 async function detectPytest(projectPath) {
   for (const marker of PYTEST_MARKERS) {
     const text = await readIfPresent(join(projectPath, marker));
-    if (text !== null && PYTEST_MENTION.test(text)) return ['pytest'];
+    if (text === null || !PYTEST_MENTION.test(text)) continue;
+    for (const [lockfile, check] of PYTHON_RUNNERS) {
+      if (await exists(join(projectPath, lockfile))) return [check];
+    }
+    return ['pytest'];
+  }
+  return [];
+}
+
+/**
+ * `flutter test`, `dart test` and `swift test` fail when there are no tests,
+ * so they are proposed only when the test directory exists.
+ */
+async function detectDartAndSwift(projectPath) {
+  const found = [];
+  const pubspec = await readIfPresent(join(projectPath, 'pubspec.yaml'));
+  if (pubspec !== null && (await isDirectory(join(projectPath, 'test')))) {
+    found.push(/^\s*sdk:\s*flutter\b/m.test(pubspec) ? 'flutter test' : 'dart test');
+  }
+  const swiftPackage = await exists(join(projectPath, 'Package.swift'));
+  if (swiftPackage && (await isDirectory(join(projectPath, 'Tests')))) found.push('swift test');
+  return found;
+}
+
+const GRADLE_BUILD_FILES = Object.freeze(['settings.gradle', 'settings.gradle.kts', 'build.gradle', 'build.gradle.kts']);
+
+/** The wrapper pins the Gradle version; without a build file next to it there is nothing to test. */
+async function detectGradle(projectPath) {
+  if (!(await exists(join(projectPath, 'gradlew')))) return [];
+  for (const name of GRADLE_BUILD_FILES) {
+    if (await exists(join(projectPath, name))) return ['./gradlew test'];
   }
   return [];
 }
@@ -141,9 +203,12 @@ async function detectMarkers(projectPath) {
  */
 export async function detectChecks(projectPath) {
   if (typeof projectPath !== 'string' || projectPath === '') return [];
+  const packageJson = await readJsonIfPresent(join(projectPath, 'package.json'));
   const detected = [
-    ...inferChecks(await readJsonIfPresent(join(projectPath, 'package.json'))),
+    ...inferChecks(packageJson, { runner: await detectNodeRunner(projectPath, packageJson) }),
     ...(await detectMarkers(projectPath)),
+    ...(await detectDartAndSwift(projectPath)),
+    ...(await detectGradle(projectPath)),
     ...(await detectPytest(projectPath)),
   ];
   // A Makefile is the fallback only when nothing more specific was found:
