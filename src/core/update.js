@@ -49,6 +49,16 @@ export function detectInstall({ root = PACKAGE_ROOT, execPath = process.execPath
     return { ...base, kind: 'source', manager: 'git', command: ['git', 'pull'] };
   }
 
+  // Homebrew installs into <prefix>/Cellar/<name>/<version>/libexec and owns upgrades.
+  if (has(root, 'Cellar', PACKAGE_NAME)) {
+    return {
+      ...base,
+      kind: 'homebrew',
+      manager: 'brew',
+      command: ['brew', 'upgrade', PACKAGE_NAME],
+    };
+  }
+
   if (!has(root, 'node_modules')) {
     return { ...base, kind: 'unknown', manager: null, command: null };
   }

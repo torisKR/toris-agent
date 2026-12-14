@@ -64,7 +64,7 @@ node bin/toris.js --offline
 
 This registers the checkout you are standing in. To use your own project, change to that project and run `node /absolute/path/to/toris-agent/bin/toris.js init --solo`, then the same path with `--offline`. Examples below use `toris` as shorthand for that command. An optional `npm link` from the source checkout creates the local `toris` command.
 
-You can also extract the portable `.tgz` asset from a GitHub Release and run `node /absolute/path/to/package/bin/toris.js`. Node.js must be installed separately for this route. Source checkouts use Git updates; Homebrew installations use `brew upgrade`. The existing `toris update` command targets npm installations; this terminal renewal is distributed through GitHub Releases and Homebrew.
+You can also extract the portable `.tgz` asset from a GitHub Release and run `node /absolute/path/to/package/bin/toris.js`. Node.js must be installed separately for this route. Source checkouts use Git updates; Homebrew installations use `brew upgrade`. `toris update` upgrades npm installations and prints `brew upgrade toris-agent` for Homebrew installations; this terminal renewal is distributed through GitHub Releases and Homebrew.
 
 A fresh **`toris init --solo`** sets:
 
