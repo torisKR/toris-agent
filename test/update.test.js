@@ -72,6 +72,15 @@ test('a project dependency is reported as local, without the -g flag', async () 
   assert.ok(!install.command.includes('-g'), 'a local dependency must not be upgraded globally');
 });
 
+test('a Homebrew keg is upgraded with brew, never npm', () => {
+  const root = join('/opt/homebrew', 'Cellar', PACKAGE_NAME, '0.5.1', 'libexec');
+
+  const install = detectInstall({ root, execPath: '/opt/homebrew/opt/node/bin/node' });
+
+  assert.equal(install.kind, 'homebrew');
+  assert.deepEqual(install.command, ['brew', 'upgrade', PACKAGE_NAME]);
+});
+
 test('a path with no node_modules at all is unknown rather than guessed', async () => {
   const root = await scratch();
 

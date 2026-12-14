@@ -33,6 +33,19 @@ export async function cmdUpdate(ctx, _args, flags) {
   const current = require('../../../package.json').version;
   const install = detectInstall();
 
+  // Homebrew follows GitHub Releases, not npm, so the registry version says nothing here.
+  if (install.kind === 'homebrew') {
+    const reason = 'installed with Homebrew, which manages its upgrades';
+    if (ctx.json) {
+      printJson({ ok: true, updated: false, current, reason, command: show(install.command) });
+      return EXIT.OK;
+    }
+    line(`${c.yellow('!')} ${PACKAGE_NAME} ${current} was ${reason}:`);
+    line();
+    line(`  ${c.cyan(show(install.command))}`);
+    return EXIT.OK;
+  }
+
   let latest;
   try {
     latest = await fetchLatestVersion();

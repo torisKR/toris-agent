@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `toris update` recognizes Homebrew installations and prints `brew upgrade toris-agent` instead of comparing against the npm registry.
+
+### Changed
+
+- The security policy lists 0.5.x as the supported release line.
+
 ## [0.5.1] - 2026-09-30
 
 ### Fixed
