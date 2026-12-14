@@ -682,7 +682,7 @@ export function verify(
 ): Promise<{ checks: CheckResult[]; passed: boolean }>;
 
 /** Derive check commands from a package.json's `scripts`. */
-export function inferChecks(packageJson: unknown): string[];
+export function inferChecks(packageJson: unknown, opts?: { runner?: string }): string[];
 
 // ---------------------------------------------------------------------------
 // Receipts
