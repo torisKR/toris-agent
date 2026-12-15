@@ -344,6 +344,7 @@ export type ProviderName = 'claude' | 'codex';
 export interface ProviderAdapter {
   name: ProviderName;
   bin: string;
+  promptOnStdin?: boolean;
   args(prompt: string): string[];
   parse(raw: string): { text: string; costUsd?: number };
 }

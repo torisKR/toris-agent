@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { Orchestrator } from '../src/core/orchestrator.js';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -31,6 +32,27 @@ test('an adapter with promptOnStdin receives the prompt on stdin, not as an argu
   const result = await invokeProvider(adapter, prompt);
 
   assert.equal(Number(result.text), Buffer.byteLength(prompt));
+});
+
+test('shared run adapters send large multibyte prompts intact via stdin', async () => {
+  const prompt = '한글差分\n'.repeat(12_000);
+  assert.ok(Buffer.byteLength(prompt) > 128 * 1024);
+  const expected = {
+    claude: ['-p', '--output-format', 'json'],
+    codex: ['exec', '-'],
+  };
+
+  for (const [name, args] of Object.entries(expected)) {
+    const adapter = ADAPTERS[name];
+    assert.deepEqual(adapter.args(prompt), args, name);
+    const digest = `
+      const input = require('node:fs').readFileSync(0);
+      console.log(require('node:crypto').createHash('sha256').update(input).digest('hex'));
+    `;
+    const local = { ...adapter, bin: process.execPath, args: () => ['-e', digest] };
+    const result = await invokeProvider(local, prompt);
+    assert.equal(result.text, createHash('sha256').update(prompt).digest('hex'), name);
+  }
 });
 
 test('detectBinary accepts a path to the binary, not only a name on PATH', async (t) => {
