@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { cmdUpdate } from '../src/cli/commands/update.js';
 import {
   compareVersions,
   detectInstall,
@@ -11,8 +13,37 @@ import {
   planUpdate,
   PACKAGE_NAME,
 } from '../src/core/update.js';
+import { EXIT } from '../src/core/errors.js';
 
 const scratch = () => mkdtemp(join(tmpdir(), 'toris-update-'));
+const currentVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
+async function captureStdout(fn) {
+  const written = [];
+  const original = process.stdout.write;
+  process.stdout.write = (chunk) => {
+    written.push(String(chunk));
+    return true;
+  };
+  try {
+    return { result: await fn(), out: written.join('') };
+  } finally {
+    process.stdout.write = original;
+  }
+}
+
+async function runUpdate({ install, latest, check = false }) {
+  const { result, out } = await captureStdout(() => cmdUpdate(
+    { json: true },
+    [],
+    { check },
+    {
+      detectInstall: () => install,
+      fetchLatestVersion: async () => latest,
+    },
+  ));
+  return { result, output: JSON.parse(out) };
+}
 
 test('compareVersions orders by numeric component, not string', () => {
   assert.equal(compareVersions('0.2.0', '0.10.0'), -1);
@@ -189,4 +220,62 @@ test('an unknown install still tells the user what to type', () => {
 
   assert.equal(plan.action, 'manual');
   assert.deepEqual(plan.command, ['npm', 'install', '-g', `${PACKAGE_NAME}@latest`]);
+});
+
+test('cmdUpdate reports an already-latest install as JSON', async () => {
+  const install = { kind: 'global', command: ['npm', 'install', '-g', `${PACKAGE_NAME}@latest`] };
+  const { result, output } = await runUpdate({ install, latest: currentVersion });
+
+  assert.equal(result, EXIT.OK);
+  assert.equal(output.ok, true);
+  assert.equal(output.updated, false);
+  assert.equal(output.current, currentVersion);
+  assert.equal(output.latest, currentVersion);
+  assert.match(output.reason, /already the latest/);
+});
+
+test('cmdUpdate reports a manual source update as JSON', async () => {
+  const { result, output } = await runUpdate({
+    install: { kind: 'source', command: ['git', 'pull'] },
+    latest: '9.9.9',
+  });
+
+  assert.equal(result, EXIT.OK);
+  assert.equal(output.updated, false);
+  assert.equal(output.latest, '9.9.9');
+  assert.equal(output.command, 'git pull');
+});
+
+test('cmdUpdate --check reports an available update without installing it', async () => {
+  const { result, output } = await runUpdate({
+    install: { kind: 'global', command: ['npm', 'install', '-g', `${PACKAGE_NAME}@latest`] },
+    latest: '9.9.9',
+    check: true,
+  });
+
+  assert.equal(result, EXIT.OK);
+  assert.equal(output.updated, false);
+  assert.equal(output.available, true);
+  assert.equal(output.latest, '9.9.9');
+  assert.equal(output.command, `npm install -g ${PACKAGE_NAME}@latest`);
+});
+
+test('cmdUpdate reports Homebrew upgrades without querying the registry', async () => {
+  const { result, out } = await captureStdout(() => cmdUpdate(
+    { json: true },
+    [],
+    {},
+    {
+      detectInstall: () => ({ kind: 'homebrew', command: ['brew', 'upgrade', PACKAGE_NAME] }),
+      fetchLatestVersion: async () => {
+        throw new Error('Homebrew updates must not query the npm registry');
+      },
+    },
+  ));
+  const payload = JSON.parse(out);
+
+  assert.equal(result, EXIT.OK);
+  assert.equal(payload.updated, false);
+  assert.equal(payload.command, `brew upgrade ${PACKAGE_NAME}`);
+  assert.match(payload.reason, /Homebrew/);
 });
