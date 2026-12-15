@@ -73,14 +73,16 @@ export async function cmdUpdate(ctx, _args, flags, dependencies = {}) {
         current,
         latest,
         reason: plan.reason,
-        command: show(plan.command),
+        command: plan.command ? show(plan.command) : null,
       });
       return EXIT.OK;
     }
     line(`${c.yellow('!')} ${current} -> ${c.bold(latest)} available, but not applied here:`);
     line(c.dim(`  ${plan.reason}`));
-    line();
-    line(`  ${c.cyan(show(plan.command))}`);
+    if (plan.command) {
+      line();
+      line(`  ${c.cyan(show(plan.command))}`);
+    }
     return EXIT.OK;
   }
 
