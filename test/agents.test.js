@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { AGENT_PROFILES, AGENT_CATEGORIES, BUILTIN_CATALOGUE, listAgents, getAgent, listSurfaceAgents, SURFACE_AGENT, resolveSurfaceAgent, matchSurfaceAgents, agentRolePrompt, withAgentPrompt, renderAgentCatalog, composeAgentCatalogue, parseAgentProfile, agentSearchPaths, agentSourceOf } from '../src/core/agents.js';
 
 test('every profile is complete enough to show in a picker', () => {
@@ -183,8 +184,8 @@ test('agentSourceOf labels overlays and defaults builtins', () => {
 
 test('agentSearchPaths orders home then project, like skills', () => {
   assert.deepEqual(agentSearchPaths({ home: '/h/.toris', projectPath: '/w' }), [
-    '/h/.toris/agents',
-    '/w/.toris/agents',
+    join('/h/.toris', 'agents'),
+    join('/w', '.toris', 'agents'),
   ]);
   assert.deepEqual(agentSearchPaths({}), []);
 });

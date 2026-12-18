@@ -76,6 +76,28 @@ export function detectBinary(bin, { env = process.env, platform = process.platfo
   return null;
 }
 
+// cmd.exe re-parses the whole line, so only plain tokens may pass through it.
+// A comma survives because npm shims forward the raw tail with %* ("Read,Grep,Glob").
+const CMD_SAFE_ARG = /^[\w@.\/:+,-]+$/;
+
+/**
+ * spawn() that also starts npm-style `.cmd`/`.bat` shims on Windows.
+ * Node refuses to spawn those without a shell (CVE-2024-27980), and a bare
+ * name such as "codex" never finds `codex.cmd` because spawn ignores PATHEXT.
+ * Arguments that cmd.exe could reinterpret are refused rather than escaped.
+ */
+export function spawnCli(bin, args, options = {}, { platform = process.platform } = {}) {
+  if (platform !== 'win32') return spawn(bin, args, options);
+  const file = detectBinary(bin, { env: options.env ?? process.env, platform }) ?? bin;
+  if (!/\.(cmd|bat)$/i.test(file)) return spawn(file, args, options);
+  const unsafe = args.find((arg) => !CMD_SAFE_ARG.test(arg));
+  if (unsafe !== undefined || /["%]/.test(file)) {
+    throw new Error(`Refusing to pass ${JSON.stringify(unsafe ?? file)} through cmd.exe to ${file}; pass the prompt on stdin or point to the .exe`);
+  }
+  // One command string: Node deprecates args alongside shell: true (DEP0190).
+  return spawn([`"${file}"`, ...args].join(' '), { ...options, shell: true });
+}
+
 /**
  * Invoke a provider CLI. Rejects on non-zero exit or timeout; never throws
  * synchronously so callers can always rely on the promise.
@@ -84,7 +106,7 @@ export function invokeProvider(adapter, prompt, { cwd, timeoutMs = 900000, signa
   return new Promise((resolvePromise, reject) => {
     let child;
     try {
-      child = spawn(adapter.bin, adapter.args(prompt), {
+      child = spawnCli(adapter.bin, adapter.args(prompt), {
         cwd,
         signal,
         stdio: [adapter.promptOnStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],

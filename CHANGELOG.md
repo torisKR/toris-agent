@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: Codex CLI and Claude Code installed with npm (`codex.cmd`, `claude.cmd`) run for `toris run`, `toris review` and Codex chat. Node refuses to start `.cmd` shims without a shell, and a bare `codex` never found `codex.cmd`. Arguments cmd.exe could reinterpret are refused instead of passed through.
+- Windows: `toris update` runs npm, pnpm and yarn, which are `.cmd` shims there.
+- Codex chat sends each turn's prompt on stdin, like `toris run`, so a long transcript no longer hits the argument size limit (E2BIG on Linux, 32K characters on Windows).
+- Windows: `run_command` passes quotes through to cmd.exe intact. `node -e "…"` and other quoted commands were mangled.
+- Windows: a project registered from a subdirectory gets the same `C:\…` path as one registered from its root, not Git's `C:/…` form.
+- Windows: `scripts/build-release.js` packs the release archive.
+
 ## [0.6.0] - 2026-12-15
 
 ### Added

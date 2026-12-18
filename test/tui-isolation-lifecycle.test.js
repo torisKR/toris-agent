@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, chmod, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+
+import { detectBinary } from '../src/core/providers.js';
 
 const cli = resolve('bin/toris.js');
 
@@ -16,19 +18,30 @@ async function fixture(t) {
   await Promise.all([mkdir(project), mkdir(home), mkdir(bin)]);
   const calls = join(root, 'calls.jsonl');
   const executable = join(bin, 'local-fakecodex');
-  await writeFile(executable, `#!${process.execPath}\nconst {appendFileSync,writeFileSync}=require('node:fs');
+  const script = `const {appendFileSync,writeFileSync}=require('node:fs');
 appendFileSync(${JSON.stringify(calls)}, JSON.stringify({cwd:process.cwd()})+'\\n');
 writeFileSync('edited.txt', 'synthetic local change\\n');
 console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'Synthetic local reply'}}));
-console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:0,output_tokens:0}}));\n`);
-  await chmod(executable, 0o755);
-  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin` };
+console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:0,output_tokens:0}}));\n`;
+  if (process.platform === 'win32') {
+    // npm installs codex as a .cmd shim on Windows; exercise that path.
+    await writeFile(`${executable}.js`, script);
+    await writeFile(`${executable}.cmd`, `@"${process.execPath}" "%~dp0local-fakecodex.js" %*\r\n`);
+  } else {
+    await writeFile(executable, `#!${process.execPath}\n${script}`);
+    await chmod(executable, 0o755);
+  }
+  // Windows keeps the variable as "Path" and has no /usr/bin; keep only the fake CLI and git.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH'));
+  env.PATH = process.platform === 'win32' ? [bin, dirname(detectBinary('git'))].join(delimiter) : `${bin}:/usr/bin:/bin`;
   const git = (...args) => {
     const result = spawnSync('git', args, { cwd: project, env, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   };
   git('init', '-q');
+  // A global core.autocrlf=true (common on Windows) would turn the LF fixtures below into CRLF.
+  git('config', 'core.autocrlf', 'false');
   await writeFile(join(project, 'base.txt'), 'base\n');
   git('add', 'base.txt');
   git('-c', 'user.name=Local QA', '-c', 'user.email=qa@example.invalid', 'commit', '-qm', 'fixture');
@@ -46,7 +59,7 @@ function conversation({ home, project, env }, commands, flags = []) {
     const child = spawn(process.execPath, [cli, 'chat', '--home', home, '--no-color', ...flags],
       { cwd: project, env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = ''; let stderr = ''; let pending = ''; let next = 0;
-    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`REPL did not finish: ${stdout}`)); }, 5000);
+    const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`REPL did not finish: ${stdout}`)); }, 20_000); // a hang guard; Windows worktrees and .cmd shims are slow under a full parallel run
     child.stdout.on('data', chunk => {
       const text = String(chunk); stdout += text; pending += text;
       if (pending.endsWith('> ') && next < commands.length) {

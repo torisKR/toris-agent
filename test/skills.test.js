@@ -81,7 +81,7 @@ test('skillSearchPaths orders builtin, home, then project', () => {
     home: '/home/u/.toris',
     projectPath: '/w',
   });
-  assert.deepEqual(paths, ['/app/skills', '/home/u/.toris/skills', '/w/.toris/skills']);
+  assert.deepEqual(paths, ['/app/skills', join('/home/u/.toris', 'skills'), join('/w', '.toris', 'skills')]);
 });
 
 test('skillSearchPaths drops the sources that are not configured', () => {
@@ -176,7 +176,7 @@ test('the briefing names each skill and the file that holds its procedure', () =
   assert.match(briefing, /ship-small: cut scope/);
   assert.match(briefing, /use when: scope grows/);
   // Without the concrete path the model cannot follow its own instructions.
-  assert.match(briefing, /\/app\/skills\/ship-small\/SKILL\.md/);
+  assert.ok(briefing.includes(join('/app/skills/ship-small', 'SKILL.md')), briefing);
 });
 
 test('the briefing omits the "use when" clause it does not have', () => {

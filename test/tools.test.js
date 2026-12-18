@@ -163,7 +163,8 @@ test('run_command surfaces a failure instead of throwing', async () => {
   const { byName, cleanup } = await withWorkspace();
   try {
     // A failing command is data the model must see, not an exception.
-    const out = await byName.run_command.run({ command: 'echo boom >&2; exit 3' });
+    const command = process.platform === 'win32' ? 'echo boom 1>&2 & exit 3' : 'echo boom >&2; exit 3';
+    const out = await byName.run_command.run({ command });
     assert.match(out, /exit code: 3/);
     assert.match(out, /boom/);
   } finally {
@@ -193,6 +194,9 @@ test('run_command reports a timeout rather than hanging', async () => {
   }
 });
 
+// Git Bash's ps has no -o, so Windows asks WMI for node processes carrying the marker.
+const winSurvivors = (marker) => execSync(`powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name = 'node.exe' and CommandLine like '%${marker}%'\\" | ForEach-Object { $_.ProcessId }"`, { encoding: 'utf8' }).trim();
+
 test('a timed-out command leaves no orphaned grandchild', async () => {
   const { byName, cleanup } = await withWorkspace();
   const marker = `toris-tools-orphan-${process.pid}`;
@@ -207,7 +211,7 @@ test('a timed-out command leaves no orphaned grandchild', async () => {
 
     let survivors = '';
     try {
-      survivors = execSync(`ps -eo pid,command | grep -F '${marker}' | grep -v grep`, {
+      survivors = process.platform === 'win32' ? winSurvivors(marker) : execSync(`ps -eo pid,command | grep -F '${marker}' | grep -v grep`, {
         encoding: 'utf8',
       }).trim();
     } catch {

@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
 
 import { EXIT, TorisError } from '../../core/errors.js';
+import { spawnCli } from '../../core/providers.js';
 import { detectInstall, fetchLatestVersion, planUpdate, PACKAGE_NAME } from '../../core/update.js';
 import { printJson, line, c } from '../output.js';
 
@@ -13,7 +13,14 @@ const show = (command) => command.join(' ');
 function runInstall(command) {
   return new Promise((resolve) => {
     const [bin, ...args] = command;
-    const child = spawn(bin, args, { stdio: 'inherit', shell: false });
+    let child;
+    try {
+      // npm, pnpm and yarn are .cmd shims on Windows.
+      child = spawnCli(bin, args, { stdio: 'inherit' });
+    } catch (err) {
+      resolve({ ok: false, message: err.message });
+      return;
+    }
     child.on('error', (err) => resolve({ ok: false, message: err.message }));
     child.on('close', (code) =>
       resolve(code === 0 ? { ok: true } : { ok: false, message: `${bin} exited with ${code}` }),

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { resolve } from 'node:path';
 
 export function git(args, cwd, { stdin, trim = true } = {}) {
   return new Promise((resolvePromise) => {
@@ -29,7 +30,8 @@ export async function isRepo(cwd) {
 
 export async function repoRoot(cwd) {
   const res = await git(['rev-parse', '--show-toplevel'], cwd);
-  return res.ok ? res.stdout : null;
+  // Git prints C:/x/y on Windows; resolve() gives the C:\x\y form every other path here uses.
+  return res.ok ? resolve(res.stdout) : null;
 }
 
 export async function currentBranch(cwd) {
