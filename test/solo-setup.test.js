@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, chmod, rm, realpath, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { applyDecision } from '../src/core/apply-gate.js';
+import { detectBinary } from '../src/core/providers.js';
 
 const cli = resolve('bin/toris.js');
 
@@ -24,10 +25,16 @@ async function fixture(fn, providers = ['codex']) {
   for (const provider of providers) {
     const path = join(bin, provider);
     // Discovery must never invoke a provider or require its credentials.
+    if (process.platform === 'win32') {
+      await writeFile(`${path}.cmd`, '@exit /b 99\r\n');
+      continue;
+    }
     await writeFile(path, '#!/bin/sh\nexit 99\n');
     await chmod(path, 0o755);
   }
-  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin` };
+  // Windows keeps the variable as "Path" and has no /usr/bin; keep only the fake CLIs and git.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH'));
+  env.PATH = process.platform === 'win32' ? [bin, dirname(detectBinary('git'))].join(delimiter) : `${bin}:/usr/bin:/bin`;
   delete env.TORIS_CODEX_BIN;
   delete env.TORIS_CLAUDE_BIN;
   const invoke = (...flags) => spawnSync(process.execPath,
@@ -179,7 +186,8 @@ test('init --solo registers the Git root when invoked from a subdirectory withou
 test('init --solo recognizes an existing project through its stored symlink path', async () => {
   await fixture(async ({ home, project, init }) => {
     const alias = join(project, '..', 'project-alias');
-    await symlink(project, alias, 'dir');
+    // A junction needs no privilege on Windows; the type is ignored elsewhere.
+    await symlink(project, alias, 'junction');
     await mkdir(home);
     const existing = {
       id: 'project_alias', name: 'user-name', path: alias,
