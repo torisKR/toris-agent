@@ -1,5 +1,5 @@
-import { spawn as nodeSpawn } from 'node:child_process';
 import { TorisError } from '../core/errors.js';
+import { spawnCli } from '../core/providers.js';
 import { AUTO_MODEL } from '../core/models.js';
 
 /**
@@ -14,18 +14,18 @@ import { AUTO_MODEL } from '../core/models.js';
  * Verified against `codex-cli 0.145.0` (`codex exec --help`, `codex exec resume
  * --help`, plus live runs). Syntax used:
  *
- *   first turn:  codex exec        --json [-m MODEL] -- <PROMPT>
- *   later turns: codex exec resume --json [-m MODEL] -- <SESSION_ID> <PROMPT>
+ *   first turn:  codex exec        --json [-m MODEL] -- -
+ *   later turns: codex exec resume --json [-m MODEL] -- <SESSION_ID> -
  *
  * Notes on that syntax, all confirmed empirically rather than assumed:
  *  - `--json` is the JSONL flag on both `exec` and `exec resume`.
  *  - `-m/--model` exists on both subcommands.
  *  - `-s/--sandbox` exists on `exec` but NOT on `exec resume`, so it is never
  *    passed; sandbox policy is left to the user's ~/.codex/config.toml.
- *  - `--` is accepted as the end-of-options separator, which keeps a prompt
- *    that begins with '-' from being parsed as a flag.
- *  - `exec` reads stdin when it is piped ("Reading additional input from
- *    stdin..."), so the child is spawned with stdin ignored.
+ *  - `--` is accepted as the end-of-options separator.
+ *  - A `-` prompt makes both subcommands read the prompt from stdin, which has
+ *    no argv size limit (E2BIG on Linux, 32K characters on Windows) and never
+ *    passes the transcript through cmd.exe when codex is an npm .cmd shim.
  *
  * There is no dedicated flag for a system prompt, so on the first turn the
  * system text is prepended to the prompt as a <system> preamble.
@@ -87,17 +87,19 @@ export function buildPrompt({ system, messages = [], sessionId = null } = {}) {
 /**
  * Assemble the argv for one codex invocation.
  *
- * @param {{model?:string, sessionId?:string|null, prompt:string}} input
+ * The prompt itself goes to stdin; `-` tells codex to read it from there.
+ *
+ * @param {{model?:string, sessionId?:string|null}} input
  * @returns {string[]}
  */
-export function buildArgs({ model, sessionId = null, prompt }) {
+export function buildArgs({ model, sessionId = null } = {}) {
   // 'auto' means "whatever the CLI is already configured to use", so the flag
   // is simply omitted rather than forwarded.
   const modelFlag = model && model !== AUTO_MODEL ? ['-m', model] : [];
   if (sessionId) {
-    return ['exec', 'resume', '--json', ...modelFlag, '--', sessionId, prompt];
+    return ['exec', 'resume', '--json', ...modelFlag, '--', sessionId, '-'];
   }
-  return ['exec', '--json', ...modelFlag, '--', prompt];
+  return ['exec', '--json', ...modelFlag, '--', '-'];
 }
 
 /**
@@ -188,7 +190,7 @@ export function createCodexCliProvider({
   spawnImpl,
   cwd,
 } = {}) {
-  const spawn = spawnImpl ?? nodeSpawn;
+  const spawn = spawnImpl ?? spawnCli;
 
   /**
    * Session continuity for this provider instance. Captured from the
@@ -206,9 +208,16 @@ export function createCodexCliProvider({
    */
   async function* stream(opts = {}) {
     const prompt = buildPrompt({ system: opts.system, messages: opts.messages, sessionId });
-    const args = buildArgs({ model: opts.model, sessionId, prompt });
+    const args = buildArgs({ model: opts.model, sessionId });
 
-    const child = spawn(bin, args, { env, cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    let child;
+    try {
+      child = spawn(bin, args, { env, cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch (error) {
+      throw new TorisError(`Failed to run "${bin}": ${error.message}`, 'E_PROVIDER_CLI');
+    }
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(prompt);
 
     let stderrTail = '';
     child.stderr?.on('data', (chunk) => {

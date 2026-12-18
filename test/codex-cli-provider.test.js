@@ -21,6 +21,9 @@ function fakeSpawn(script) {
     const child = new EventEmitter();
     child.stdout = new PassThrough();
     child.stderr = new PassThrough();
+    child.stdin = new PassThrough();
+    child.input = '';
+    child.stdin.on('data', (chunk) => { child.input += chunk; });
     child.killed = false;
     child.kill = () => {
       child.killed = true;
@@ -64,27 +67,27 @@ async function drain(iterator) {
 
 // ---------------------------------------------------------------- buildArgs
 
-test('buildArgs builds a first-turn exec invocation', () => {
-  assert.deepEqual(buildArgs({ prompt: 'hello' }), ['exec', '--json', '--', 'hello']);
+test('buildArgs builds a first-turn exec invocation that reads the prompt from stdin', () => {
+  assert.deepEqual(buildArgs({}), ['exec', '--json', '--', '-']);
 });
 
 test('buildArgs pins the model when one is requested', () => {
-  assert.deepEqual(buildArgs({ model: 'gpt-5-codex', prompt: 'hi' }), [
+  assert.deepEqual(buildArgs({ model: 'gpt-5-codex' }), [
     'exec',
     '--json',
     '-m',
     'gpt-5-codex',
     '--',
-    'hi',
+    '-',
   ]);
 });
 
 test('buildArgs omits the model flag for the auto sentinel', () => {
-  assert.deepEqual(buildArgs({ model: 'auto', prompt: 'hi' }), ['exec', '--json', '--', 'hi']);
+  assert.deepEqual(buildArgs({ model: 'auto' }), ['exec', '--json', '--', '-']);
 });
 
-test('buildArgs resumes a captured session, with the id before the prompt', () => {
-  assert.deepEqual(buildArgs({ sessionId: SESSION, prompt: 'next', model: 'gpt-5-codex' }), [
+test('buildArgs resumes a captured session, with the id before the stdin prompt', () => {
+  assert.deepEqual(buildArgs({ sessionId: SESSION, model: 'gpt-5-codex' }), [
     'exec',
     'resume',
     '--json',
@@ -92,14 +95,14 @@ test('buildArgs resumes a captured session, with the id before the prompt', () =
     'gpt-5-codex',
     '--',
     SESSION,
-    'next',
+    '-',
   ]);
 });
 
-test('buildArgs puts the prompt after --, so a leading dash is not a flag', () => {
-  const args = buildArgs({ prompt: '--help me' });
-  assert.equal(args.at(-1), '--help me');
-  assert.equal(args.at(-2), '--');
+test('buildArgs never puts the prompt on the command line', () => {
+  const args = buildArgs({ sessionId: SESSION, model: 'gpt-5-codex' });
+  assert.equal(args.at(-1), '-');
+  assert.equal(args.at(-3), '--');
 });
 
 // -------------------------------------------------------------- buildPrompt
@@ -233,7 +236,7 @@ test('stream yields text deltas then exactly one done event', async () => {
     usage: { inputTokens: 21906, outputTokens: 6 },
   });
   assert.equal(calls[0].bin, 'codex');
-  assert.deepEqual(calls[0].options.stdio, ['ignore', 'pipe', 'pipe']);
+  assert.deepEqual(calls[0].options.stdio, ['pipe', 'pipe', 'pipe']);
 });
 
 test('stream buffers JSONL records split across stdout chunks', async () => {
@@ -289,8 +292,10 @@ test('stream resumes with the captured session id on the second turn', async () 
   ];
   await drain(provider.stream({ messages: followUp, system: 'sys' }));
 
-  assert.deepEqual(calls[0].args, ['exec', '--json', '--', '<system>\nsys\n</system>\n\nfirst']);
-  assert.deepEqual(calls[1].args, ['exec', 'resume', '--json', '--', SESSION, 'second']);
+  assert.deepEqual(calls[0].args, ['exec', '--json', '--', '-']);
+  assert.equal(calls[0].child.input, '<system>\nsys\n</system>\n\nfirst');
+  assert.deepEqual(calls[1].args, ['exec', 'resume', '--json', '--', SESSION, '-']);
+  assert.equal(calls[1].child.input, 'second');
 });
 
 test('stream falls back to a transcript replay when no session id was captured', async () => {
@@ -313,7 +318,7 @@ test('stream falls back to a transcript replay when no session id was captured',
 
   assert.equal(calls[1].args[0], 'exec');
   assert.notEqual(calls[1].args[1], 'resume');
-  assert.match(calls[1].args.at(-1), /<user>\nsecond\n<\/user>/);
+  assert.match(calls[1].child.input, /<user>\nsecond\n<\/user>/);
 });
 
 test('stream never mutates the caller inputs', async () => {
