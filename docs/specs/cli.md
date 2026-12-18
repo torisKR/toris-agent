@@ -67,6 +67,19 @@ toris update [--check]
 toris version
 ```
 
+`toris update` detects how Toris was installed. Homebrew always prints its upgrade command
+without querying npm. For other installations, Toris takes the action below only when npm
+has a newer version. Use `--check` to check without installing or `--check --json` to
+inspect the plan in a script. On its own, `--json` changes the output and still allows updates.
+
+| Installation                  | Action                                                                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Git checkout                  | Prints `git pull`                                                                                                                      |
+| Homebrew                      | Prints `brew upgrade toris-agent`                                                                                                      |
+| Global npm, pnpm, yarn or bun | Runs that manager's global install of `toris-agent@latest`                                                                             |
+| Project dependency            | Prints `npm install toris-agent@latest`                                                                                                |
+| Unknown or portable copy      | Points to the [latest release](https://github.com/torisKR/toris-agent/releases/latest) for a manual download (`command: null` in JSON) |
+
 Run options shared by `run`, `daemon run` and `daemon schedule add`:
 
 ```text
