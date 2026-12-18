@@ -97,8 +97,12 @@ async function main() {
   const cache = await mkdtemp(join(tmpdir(), 'toris-pack-cache-'));
   let packed;
   try {
-    const { stdout } = await execute(process.platform === 'win32' ? 'npm.cmd' : 'npm',
-      ['pack', '--offline', '--ignore-scripts', '--json', '--pack-destination', out, '--cache', cache],
+    // Node refuses to execFile npm.cmd (EINVAL), so Windows runs npm's script with this node.
+    const [npm, ...npmArgs] = process.platform === 'win32'
+      ? [process.execPath, join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')]
+      : ['npm'];
+    const { stdout } = await execute(npm,
+      [...npmArgs, 'pack', '--offline', '--ignore-scripts', '--json', '--pack-destination', out, '--cache', cache],
       { cwd: ROOT, maxBuffer: 8 * 1024 * 1024 });
     [packed] = JSON.parse(stdout);
   } finally {

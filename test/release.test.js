@@ -11,6 +11,8 @@ import { promisify } from 'node:util';
 const execute = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const builder = join(root, 'scripts/build-release.js');
+// Git Bash's GNU tar reads "C:" as a remote host; Windows ships bsdtar in System32.
+const tar = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
 
 test('release archive and formula install a standalone CLI with a real offline plan', async (t) => {
   // Missing runtime files, a checksum mismatch, broken argument forwarding, or
@@ -44,8 +46,8 @@ test('release archive and formula install a standalone CLI with a real offline p
   assert.doesNotMatch(formula, /npm\s+(?:install|ci)|build:native|cargo\s+build/);
   assert.match(formula, /test do[\s\S]*--solo[\s\S]*--offline[\s\S]*--dry-run/);
 
-  const { stdout: listing } = await execute('tar', ['-tzf', release.archive]);
-  const entries = listing.trim().split('\n');
+  const { stdout: listing } = await execute(tar, ['-tzf', release.archive]);
+  const entries = listing.trim().split(/\r?\n/);
   for (const path of ['package/bin/toris.js', 'package/src/cli/index.js', 'package/package.json',
     'package/LICENSE', 'package/skills/reproduce-first/SKILL.md',
     'package/packs/knowledge/toris-ops/DOMAIN.md', 'package/python/auto_shorts/pyproject.toml']) {
@@ -54,9 +56,13 @@ test('release archive and formula install a standalone CLI with a real offline p
   assert.equal(entries.some((path) => /(?:^|\/)(?:node_modules|build|\.git|src\/studio)\//.test(path)), false);
   assert.equal(entries.some((path) => path.endsWith('.node')), false);
 
+  if (process.platform === 'win32') {
+    t.skip('the archive is checked; the Homebrew wrapper below is a POSIX shell script');
+    return;
+  }
   const stage = join(dir, 'installation with spaces');
   await mkdir(stage);
-  await execute('tar', ['-xzf', release.archive, '-C', stage]);
+  await execute(tar, ['-xzf', release.archive, '-C', stage]);
   const libexec = join(stage, 'package');
   await assert.rejects(access(join(libexec, 'node_modules')), { code: 'ENOENT' });
   // Exercise the actual generated wrapper after resolving Homebrew's Ruby
