@@ -19,6 +19,8 @@ import { savePatch, applySavedPatch, listPatches, refreshSavedPatchDiff, readPat
 async function gitRepo() {
   const root = await mkdtemp(join(tmpdir(), 'toris-wt-'));
   await git(['init'], root);
+  // A global core.autocrlf=true (common on Windows) would turn the LF fixtures below into CRLF.
+  await git(['config', 'core.autocrlf', 'false'], root);
   await git(['config', 'user.email', 'toris@example.test'], root);
   await git(['config', 'user.name', 'toris'], root);
   await writeFile(join(root, 'README.md'), 'hello\n');

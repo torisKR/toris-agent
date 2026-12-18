@@ -51,7 +51,7 @@ test('android screenshot writes the mocked png path', async () => {
     );
     assert.equal(code, EXIT.OK);
     assert.equal(body.ok, true);
-    assert.match(body.path, /screenshots\/scr_/);
+    assert.match(body.path, /screenshots[\\/]scr_/);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

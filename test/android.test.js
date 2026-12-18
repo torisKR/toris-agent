@@ -70,12 +70,12 @@ test('android screenshot and logcat store artifacts under the toris home', async
 
     const shot = await runAndroidAction('screenshot', { detect, exec, home, serial: 'emulator-5554' });
     assert.equal(shot.ok, true);
-    assert.match(shot.path, /android\/screenshots\/scr_/);
+    assert.match(shot.path, /android[\\/]screenshots[\\/]scr_/);
     assert.equal(shot.bytes, PNG.length);
 
     const log = await runAndroidAction('logcat', { detect, exec, home, lines: 50 });
     assert.equal(log.ok, true);
-    assert.match(log.path, /android\/logs\/log_/);
+    assert.match(log.path, /android[\\/]logs[\\/]log_/);
     assert.match(log.tail, /hello from device/);
   } finally {
     await rm(home, { recursive: true, force: true });

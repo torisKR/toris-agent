@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
 import { spawnCaptured, spawnCapturedJs, isNativeActive } from '../src/native/index.js';
@@ -22,7 +22,7 @@ const NATIVE_ENTRY = join(ROOT, 'src', 'native', 'index.js');
  */
 async function probeLoader(env) {
   const script = `
-    import { isNativeActive, backendInfo, spawnCaptured } from ${JSON.stringify(NATIVE_ENTRY)};
+    import { isNativeActive, backendInfo, spawnCaptured } from ${JSON.stringify(pathToFileURL(NATIVE_ENTRY).href)};
     const result = await spawnCaptured('echo loader-probe && echo err >&2 && exit 7', {
       timeoutMs: 10000,
     });

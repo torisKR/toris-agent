@@ -22,6 +22,8 @@ async function fixture(t) {
     return result.stdout;
   };
   await checkedGit('init', '-q');
+  // A global core.autocrlf=true (common on Windows) would turn the LF fixtures below into CRLF.
+  await checkedGit('config', 'core.autocrlf', 'false');
   await writeFile(join(origin, 'base.txt'), 'original\n');
   await checkedGit('add', 'base.txt');
   await checkedGit('-c', 'user.name=Local QA', '-c', 'user.email=qa@example.invalid', 'commit', '-qm', 'fixture');
