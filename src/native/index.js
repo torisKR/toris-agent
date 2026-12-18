@@ -172,11 +172,14 @@ function spawnCapturedJs(command, options = {}) {
   const cap = options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
   const isWindows = process.platform === 'win32';
   const bin = isWindows ? 'cmd.exe' : '/bin/sh';
-  const flag = isWindows ? '/C' : '-c';
+  // Node would escape inner quotes as \" which cmd.exe does not understand, so pass
+  // the line verbatim the way `shell: true` does (/s strips only the outer quotes).
+  const args = isWindows ? ['/d', '/s', '/c', `"${command}"`] : ['-c', command];
 
   return new Promise((resolvePromise) => {
-    const child = spawn(bin, [flag, command], {
+    const child = spawn(bin, args, {
       cwd: options.cwd,
+      windowsVerbatimArguments: isWindows,
       stdio: ['ignore', 'pipe', 'pipe'],
       // On POSIX this calls setsid(), making the child a process-group leader so
       // a negative-pid kill reaches every descendant.

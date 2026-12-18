@@ -26,8 +26,12 @@ function grandchildCommand(marker) {
   return `sleep 0.05 && ${payload}`;
 }
 
+// Git Bash's ps has no -o, so Windows asks WMI for node processes carrying the marker.
+const winSurvivors = (marker) => execSync(`powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name = 'node.exe' and CommandLine like '%${marker}%'\\" | ForEach-Object { $_.ProcessId }"`, { encoding: 'utf8' }).trim();
+
 /** @returns {string} ps lines mentioning the marker, excluding the grep itself. */
 function survivors(marker) {
+  if (process.platform === 'win32') return winSurvivors(marker);
   try {
     return execSync(`ps -eo pid,ppid,command | grep -F '${marker}' | grep -v grep`, {
       encoding: 'utf8',
@@ -39,6 +43,10 @@ function survivors(marker) {
 }
 
 function reap(marker) {
+  if (process.platform === 'win32') {
+    for (const pid of winSurvivors(marker).split(/\s+/).filter(Boolean)) process.kill(Number(pid));
+    return;
+  }
   try {
     execSync(`pkill -f '${marker}' 2>/dev/null || true`);
   } catch {
