@@ -6,13 +6,13 @@ import { Orchestrator } from '../src/core/orchestrator.js';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ADAPTERS, detectBinary, invokeProvider } from '../src/core/providers.js';
+import { ADAPTERS, detectBinary, invokeProvider, spawnCli } from '../src/core/providers.js';
 
 test('a failing provider reports the end of its stderr, where the reason is', async () => {
   const noisy = {
     name: 'fake',
-    bin: '/bin/sh',
-    args: () => ['-c', 'i=0; while [ $i -lt 100 ]; do echo "startup noise $i" >&2; i=$((i+1)); done; echo "ERROR: usage limit" >&2; exit 1'],
+    bin: process.execPath,
+    args: () => ['-e', 'for (let i = 0; i < 100; i++) console.error("startup noise " + i); console.error("ERROR: usage limit"); process.exit(1)'],
     parse: (stdout) => ({ text: stdout, costUsd: 0 }),
   };
 
@@ -23,8 +23,8 @@ test('an adapter with promptOnStdin receives the prompt on stdin, not as an argu
   const prompt = 'review this\n'.repeat(20_000);
   const adapter = {
     name: 'fake',
-    bin: '/bin/sh',
-    args: () => ['-c', 'wc -c'],
+    bin: process.execPath,
+    args: () => ['-e', 'process.stdout.write(String(require("node:fs").readFileSync(0).length))'],
     promptOnStdin: true,
     parse: (stdout) => ({ text: stdout.trim(), costUsd: 0 }),
   };
@@ -32,6 +32,23 @@ test('an adapter with promptOnStdin receives the prompt on stdin, not as an argu
   const result = await invokeProvider(adapter, prompt);
 
   assert.equal(Number(result.text), Buffer.byteLength(prompt));
+});
+
+test('a Windows .cmd shim on PATH is invoked by bare name, prompt on stdin', { skip: process.platform !== 'win32' && 'npm .cmd shims exist only on Windows' }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'toris-shim-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, 'fakecli.js'), 'process.stdout.write(process.argv.slice(2).join(",") + ":" + require("node:fs").readFileSync(0, "utf8"));');
+  await writeFile(join(dir, 'fakecli.cmd'), `@"${process.execPath}" "%~dp0fakecli.js" %*\r\n`);
+  const previous = process.env.PATH;
+  process.env.PATH = `${dir};${previous}`;
+  t.after(() => { process.env.PATH = previous; });
+
+  const adapter = { name: 'fake', bin: 'fakecli', args: () => ['exec', '-'], promptOnStdin: true, parse: (text) => ({ text, costUsd: 0 }) };
+  assert.equal((await invokeProvider(adapter, '한글 & "quoted" %PATH%')).text, 'exec,-:한글 & "quoted" %PATH%');
+  // cmd.exe would reinterpret these, so they are refused instead of run.
+  for (const arg of ['a b', 'x&calc', '%PATH%', '"q"', 'line\nbreak']) {
+    assert.throws(() => spawnCli('fakecli', [arg]), /Refusing to pass/, arg);
+  }
 });
 
 test('shared run adapters send large multibyte prompts intact via stdin', async () => {

@@ -63,6 +63,16 @@ async function fixture(t, reply = PASS, { commit = true } = {}) {
   const replyFile = join(root, 'reply.json');
   await writeFile(replyFile, reply);
   for (const name of ['codex', 'claude']) {
+    if (process.platform === 'win32') {
+      // npm installs these CLIs as .cmd shims on Windows; exercise that path.
+      await writeFile(join(bin, `${name}.js`), `const fs = require('node:fs');
+fs.writeFileSync(${JSON.stringify(argsFile)}, process.argv.slice(2).map((a) => a + '\\n').join(''));
+fs.writeFileSync(${JSON.stringify(promptFile)}, fs.readFileSync(0));
+process.stdout.write(fs.readFileSync(${JSON.stringify(replyFile)}));
+`);
+      await writeFile(join(bin, `${name}.cmd`), `@"${process.execPath}" "%~dp0${name}.js" %*\r\n`);
+      continue;
+    }
     await writeFile(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "$@" > '${argsFile}'\ncat > '${promptFile}'\ncat '${replyFile}'\n`);
     await chmod(join(bin, name), 0o755);
   }
